@@ -5,7 +5,7 @@ terraform {
   }
 
   # renovate: datasource=github-releases depName=opentofu/opentofu
-  required_version = "= 1.13.10"
+  required_version = "= 1.13.11"
 
   required_providers {
     google = {
