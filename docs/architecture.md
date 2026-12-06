@@ -241,7 +241,9 @@ grow in place.
   `databases` CA, which keeps its key when renewed. The same CA issues its replica's
   `streaming_replica` certificate, named `streaming-replica.<service>`, which only that database
   maps to the role. The service's pods connect by that name and trust that CA beside the system
-  roots. The database refuses every connection without TLS.
+  roots. The database refuses every connection without TLS. The cluster root issues this CA rather
+  than use CloudNativePG's own, which renews every few months, while a running service loads its
+  trusted roots once.
 - **Clients:** only the pods of the service's own workloads and Jobs reach the database's port.
 - **Updates** switch over to the replica, which pauses writes for seconds. The deploy waits until
   both instances serve and WAL reaches Barman.
@@ -353,7 +355,12 @@ archives it.
 - **A pull request plans the root only when its merge applies it:** when it changes what the root
   depends on, as `.github/scripts/root-changes.sh` lists for the deploy, or carries
   `allow-resource-deletion`. Even unrefreshed, a plan reads every repository's workflows, one call
-  each, from the Plan App's hourly budget that all pull requests share.
+  each, from the Plan App's hourly budget that all pull requests share. Count the calls a new data
+  source makes before you add it: `github_repository_file` pages through each file's commit
+  history, so discovery reads files through `github_rest_api`, one call per file.
+- **An organization secret joins `scoped_secrets` only once it is scoped.** An admin first switches
+  it to selected repositories by hand. While every repository still sees it, each of the root's
+  grants fails with HTTP 409.
 - **Team access is authoritative; labels are not.** A team or person granted by hand loses access at
   the next apply. Only the managed labels are enforced: the Epic, gate and Dependabot labels stay.
   Both organizations keep no default repository labels: GitHub copies them into each new

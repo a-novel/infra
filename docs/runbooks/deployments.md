@@ -49,7 +49,9 @@ upgrade whose downtime has since started.
 ## Release a service
 
 1. **The release opens its pull request.** Once a service's release workflow has published every
-   image, it dispatches `pin-release.yaml`. That workflow opens one pull request per service, on
+   image, it dispatches `pin-release.yaml`, through the fleet's `publish-actions/deploy-release`
+   action. Renovate leaves `ghcr.io/a-novel` images to this path, so no update pins half a release.
+   That workflow opens one pull request per service, on
    `chore/deps/<repository>`, titled like `chore(deps): update service-json-keys images to v2.10.0`.
    It moves every `tag@digest` pin of the service's images in the cluster root's
    `releases/<service>.tfvars`. A newer release of the same service replaces the open pull
@@ -67,7 +69,8 @@ upgrade whose downtime has since started.
 4. **The cluster job applies it:**
    1. it copies the images to the service's Artifact Registry repository;
    2. it runs the migrations Job and waits for it, which Kubernetes ends after 40 minutes;
-   3. it rolls the workloads, each onto new pods once their probes pass;
+   3. it rolls the workloads, each onto new pods once their probes pass, which give a pod a minute
+      to start;
    4. it runs the smoke Job and waits for it.
 
 Migrations must stay backward compatible. The previous pods keep serving until the new ones are

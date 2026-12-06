@@ -190,8 +190,20 @@ these pieces:
   shared pieces: the project, the network and the cluster. The cluster root holds every service's
   workloads and database. Its `releases/<service>.tfvars` holds one service's release pins and
   secret versions, so a release changes one file.
-- **The cluster root reads the other roots.** It reads foundation's applied outputs with
-  `terraform_remote_state`, so a new foundation output deploys in its own pull request first.
+- **One workload project, one cluster.** Every service runs on the workload project's cluster, and
+  Kubernetes keeps them apart: each namespace has its own identities, budget, database, secrets and
+  network policies, under Pod Security's restricted level and two admission policies. The deploy
+  checks that isolation after each apply. Propose no project per service: each one needs a cluster
+  of its own, with its own nodes and a management fee the free tier covers only once.
+- **Roots read each other.** The cluster root reads foundation's applied outputs with
+  `terraform_remote_state`, so a new foundation output deploys in its own pull request first. Roots
+  also read each other's committed `terraform.tfvars`, which no plan shows, as
+  [Cross-root reads](change-safety.md#cross-root-reads) lists.
+- **Fix forward.** Nothing undoes a change. A faulty change is fixed by a new pull request, a bad
+  release by a hotfix, and damaged data goes back through recovery, as
+  [Deployments](runbooks/deployments.md#fix-a-bad-change) describes. When a fix is too slow, make
+  the hotfix path faster rather than add an undo: production then keeps one path, which every
+  change exercises.
 - **Native features first.**
   - Migrations run as a Job the deploy waits on, before the server rolls.
   - A Deployment moves to new pods only once their probes pass.

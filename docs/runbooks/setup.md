@@ -73,7 +73,9 @@ The organization's Renovate (Dependencies) and Agent Apps need access to this re
 ## Organization guardrails
 
 Some rules sit above the projects, where no CI identity holds a role. An organization admin sets
-them by hand, once:
+them by hand, once. Organization Administrator holds neither Deny Admin nor Access Context Manager
+Admin, so grant yourself the role each step below names first. `gcloud` bills these calls to your
+configured project, which needs each API they call enabled.
 
 - **A deny policy** keeps the plan identity away from log entries and traces, which its logging
   role would otherwise read. Pull requests can mint `infra-plan`.

@@ -94,7 +94,7 @@ the smoke Job passes. It does not wait on the first base backup, which follows w
 Health's **Databases: last base backup** panel shows it.
 
 The Services tab comes once the service holds real data, with the numbers that prove it works, as
-[CONTRIBUTING](../../CONTRIBUTING.md#rules) lists.
+[Grafana coverage](../grafana.md#add-with-the-workload) lists.
 
 ## 7. Add it to the drills
 

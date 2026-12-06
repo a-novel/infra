@@ -47,6 +47,10 @@ which pauses writes for seconds. That covers settings, resources, operator upgra
 release image of the same PostgreSQL major. GKE upgrades nodes only from Tuesday to Thursday, 01:00
 to 07:00 UTC, and CloudNativePG switches over before a primary's node drains.
 
+Nobody switches a database over by hand. A switchover comes only from a database change or GKE's
+node upgrades, and Kubernetes refuses people even a read of CloudNativePG's `Cluster` objects, so
+`kubectl cnpg promote` never runs.
+
 Volumes only grow, in place. CloudNativePG refuses a smaller one, and another storage class applies
 only to instances recreated by hand. The volumes share the region's SSD quota with the nodes' boot
 disks.
@@ -159,6 +163,9 @@ stuck pods and its latest warnings. Follow its pods and their logs too: a new da
 - **A replica that can't join** logs `tls: unknown certificate authority` when its certificate and
   its primary's client CA differ. Our CA issues both, so this points at a certificate that has not
   reached the namespace.
+- **A replica whose volume cannot be provisioned** leaves the database never ready. The namespace's
+  events name the cause, often the region's SSD quota, which the volumes share with the nodes' boot
+  disks.
 - **A database whose creation timed out is tainted**, and its next plan replaces it. A replacement
   starts empty, and Barman refuses to archive into the path its predecessor filled, so it never
   turns ready. The replacement needs `allow-resource-deletion`: never add that label to a plan that

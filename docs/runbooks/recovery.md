@@ -2,7 +2,8 @@
 
 This runbook restores the cluster databases' Barman backups into a **disposable drill project**, to
 a point in time, and checks them there. Production's databases and buckets are never touched. Use it
-to rehearse recovery, to inspect old data, or as the first step of a real data restore.
+to rehearse recovery, to inspect old data, or as the first step of a real data restore. A
+successful backup proves nothing until a drill restores it and its checks pass.
 
 One `recovery.yaml` run creates a throwaway cluster in the drill project, restores and checks the
 databases, then destroys the cluster, even when the drill fails or is cancelled. The billing
