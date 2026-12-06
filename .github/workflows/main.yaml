@@ -114,7 +114,7 @@ jobs:
         shell: bash
         env:
           # renovate: datasource=npm depName=prettier
-          prettier_version: 3.10.1
+          prettier_version: 3.10.2
           # renovate: datasource=npm depName=renovate
           renovate_version: 45.12.1
         run: |
