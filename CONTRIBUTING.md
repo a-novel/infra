@@ -227,18 +227,22 @@ node --test '.github/scripts/*.test.mjs'
 
 It also lints the shell scripts with shellcheck, the workflows with actionlint, and both workflows
 and actions with zizmor, under the fleet's config. Run them from their images, at the versions CI
-pins today: actionlint's in `main.yaml`, shellcheck's and zizmor's in the fleet's `lint-shell` and
-`lint-workflows` actions. The zizmor config comes from a
-[kit/workflows](https://github.com/a-novel-kit/workflows) checkout, here beside this one in the
-workspace:
+pins: actionlint's in `main.yaml`, shellcheck's and zizmor's in the fleet's `lint-shell` and
+`lint-workflows` actions, at the release `main.yaml` calls. Read those two pins and the zizmor
+config from a [kit/workflows](https://github.com/a-novel-kit/workflows) checkout, here beside this
+one in the workspace:
 
 ```bash
+ci=.github/workflows/main.yaml
+kit=../../kit/workflows
+tag="$(sed -n 's|.*/lint-shell@||p' "$ci")"
+pin() { git -C "$kit" show "${tag}:$1/action.yaml" | sed -n 's/^ *version: "\(.*\)"$/\1/p'; }
 git ls-files -z '*.sh' | xargs -0 podman run --rm -v "$PWD:/mnt:z" -w /mnt \
-  docker.io/koalaman/shellcheck:v0.12.0
-podman run --rm -v "$PWD:/repo:z" -w /repo docker.io/rhysd/actionlint:1.7.12 -pyflakes=
-ZIZMOR_CONFIG=../../kit/workflows/security-actions/lint-workflows/zizmor.yml
-podman run --rm -v "$PWD:/src:ro,z" -v "$ZIZMOR_CONFIG:/zizmor.yml:ro,z" \
-  ghcr.io/zizmorcore/zizmor:1.33.1 \
+  "docker.io/koalaman/shellcheck:v$(pin generic-actions/lint-shell)"
+podman run --rm -v "$PWD:/repo:z" -w /repo \
+  "docker.io/rhysd/actionlint:$(sed -n '/depName=rhysd\/actionlint/{n;s/^ *version: //p;}' "$ci")" -pyflakes=
+podman run --rm -v "$PWD:/src:ro,z" -v "$kit/security-actions/lint-workflows/zizmor.yml:/zizmor.yml:ro,z" \
+  "ghcr.io/zizmorcore/zizmor:$(pin security-actions/lint-workflows)" \
   --offline --config /zizmor.yml --collect=workflows,actions /src
 ```
 
@@ -299,15 +303,18 @@ list with the plans in the job summaries.
 
 - **Split the stages a label gates.** A stage that needs `allow-resource-deletion` or
   `allow-downtime` goes in its own pull request, apart from the stages that need neither, so the
-  label approves only what it must. Stack the pull requests when one depends on another.
+  label approves only what it must.
+  [Stack the pull requests](https://a-novel-kit.github.io/stack/process/pull-requests#stacked-pull-requests)
+  when one depends on another.
 - **Merge what a change depends on first, alone.** A new foundation output the cluster root reads,
   or a change another service needs, deploys in its own pull request before the change that uses
   it. Services deploy independently.
-- **Rebase a stacked pull request once its parent merges.** The plan identity trusts only pull
+- **A stacked pull request plans once its parent merges.** The plan identity trusts only pull
   requests into `master`, so a stacked one's plans fail with `rejected by the attribute condition`.
   When the parent merges, GitHub retargets the child to `master` through an `edited` event, which
-  `main.yaml` ignores. Rebase it onto `master` to drop the parent's squashed commit, then push: a
-  push runs its plans, and so does a reopen.
+  `main.yaml` ignores. In a GitHub stack, GitHub then rebases the child, and its push runs the
+  plans. Outside one, rebase the child onto `master` to drop the parent's commits, which `master`
+  now holds as one squashed commit, then push: the push runs its plans.
 - **Rebase after a release pin merges.** A pin that merges while your branch is open turns the
   branch's pins into downgrades, and its plans fail with `… lowers <image> from <version>`.
 - **Re-run a plan that shows an unexpected change before you judge it.** A plan shows the state it
@@ -358,7 +365,7 @@ The agreement gives the Project Owner additional rights over accepted contributi
 
 The Project Owner records signatures and matches them to accepted pull requests or commits. GitHub neither executes nor validates the agreement.
 
-## Questions
+## Questions?
 
 [Open an issue](https://github.com/a-novel/infra/issues) with the root name, the failing check and
 sanitized logs.
