@@ -65,6 +65,10 @@ Each root is split by owner and blast radius, as
   which pull requests read, and a `kubernetes_secret_v1` fails every plan's refresh, since the plan
   identity cannot read Secrets. Authentication's counter store is the model: one generator's
   `secretKeys` gives each ACL user a password of its own.
+- **Keep secrets out of a Helm release's values.** The `helm` providers set
+  `helm_driver = "configmap"`, so each release's record, values included, sits in a ConfigMap the
+  plan identity reads. A chart takes a secret from a Secret by name, as the counter store's
+  `usersExistingSecret` names the Secret that External Secrets fills from its generator.
 - **Keep Cloud Workflows from recording a secret.** Detailed execution history keeps variables, and
   call logs keep call results, so a workflow that reads a secret sets `call_log_level = "LOG_NONE"`
   and `execution_history_level = "EXECUTION_HISTORY_BASIC"`. Bootstrap's test checks both for every
@@ -189,6 +193,9 @@ Each need below has a native answer:
 - **Chain an admin-gated workflow with `workflow_run`.** A run dispatched with `github.token` belongs
   to `github-actions[bot]`, which `require-role admin` refuses. `deploy.yaml` therefore runs on the
   `workflow_run` of `downtime` on `master`, whose run inherits the downtime run's triggering actor.
+- **Gate every job of a workflow reserved for admins.** "Re-run this job" skips the jobs the chosen
+  one needs, the first job's gate among them, and `require-role` checks whoever started the re-run.
+  `downtime.yaml` and `recovery.yaml` therefore call `require-role admin` in each of their jobs.
 
 ## Validate locally
 

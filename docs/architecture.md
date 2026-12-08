@@ -339,8 +339,11 @@ archives it.
   never deletes an environment, and the sweep never prunes. Secret sync deletes the governance
   secrets no workflow names.
 - **Only the guarded environments are managed:** `release`, with its reviewers, `governance` and
-  `sourcemaps`, each open on the refs a ruleset guards. GitHub creates the others, such as
-  `github-pages` and `copilot`.
+  `sourcemaps`, each open on the refs a ruleset guards, and `plan`, open on every ref. `plan` holds
+  a pull request's jobs that read production until a maintainer, an owner or an admin admits them.
+  Discovery reads every environment name an expression quotes, so infra's
+  `github.actor != vars.DEPENDENCY_BOT_LOGIN && 'plan' || ''` still names `plan`. GitHub creates
+  the others, such as `github-pages` and `copilot`.
 - **Each platform learns its Faro app from the Grafana root.** The root reads the Grafana root's
   state and sets the platform's `FARO_SOURCEMAP_APP_ID` repository variable, where its release
   build sends its source maps. The upload key is set by hand in the platform's `sourcemaps`

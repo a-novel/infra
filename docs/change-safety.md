@@ -129,6 +129,11 @@ covers the label. Retiring a protected resource also takes the right order.
   cannot prove itself, since its plans run before it applies. Grant the narrower roles to a
   temporary identity first, plan every root as it from a draft pull request that never merges,
   then move the plan identity onto them.
+- **Trust a workflow with the deploy identity before it depends on it.** Bootstrap's
+  `trust_boundaries` lets only `deploy.yaml` and `recovery.yaml` on `master`, in the `production`
+  environment, mint the deploy identity. Changing that federation condition is a bootstrap change,
+  and only a workflow the current condition trusts can apply it. Deploy the new condition first,
+  then merge the new or renamed workflow in a later pull request.
 
 ## Kubernetes resources
 

@@ -2,8 +2,8 @@
 
 This runbook brings a backend service to the production cluster, from its release to its first
 recovery drill. narrative-engine is the worked example: each step links the pull request that did
-it. A platform also needs its public edge first, as a-novel/infra#1393 gave the account platform
-before a-novel/infra#1404 ran it.
+it. A platform takes the same steps, and its public edge joins step 3, as a-novel/infra#1393 gave
+the account platform before a-novel/infra#1404 ran it.
 
 The pull requests merge in order, each one deployed before the next.
 
@@ -46,11 +46,18 @@ One pull request prepares them. Its deploy applies bootstrap, then foundation:
   `secret_definitions`, which creates the container.
 - **Foundation** lists it in `releases`, which creates its `a-novel-<service>` image repository
   and lets the nodes read it. A host it reaches on the internet joins `egress_allowlist`, in
-  `internet-egress.tf`.
+  `internet-egress.tf`. A platform's host joins `platform_hosts`, in `platform-edges.tf`, which
+  gives it its address, its TLS policy and its certificate.
 
 Once it deploys, ops add version 1 of each secret value, as [Secrets](secrets.md#rotate-a-secret)
 shows. External Secrets waits for it in step 5. narrative-engine has no secret and reaches no
 internet host.
+
+A platform's edge then needs its DNS records. Foundation's `platform_edges` output lists them, and
+ops add them in the domain's DNS, as step 9 of [Rebuild from nothing](setup.md#rebuild-from-nothing)
+shows: the certificate's authorization first, then the address. The certificate waits on the
+authorization record. The cluster root reads the edge from that output in step 5, so its plan
+fails until this pull request has deployed.
 
 ## 4. Size the cluster
 
