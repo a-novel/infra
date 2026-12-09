@@ -200,9 +200,10 @@ plans only the rest.
    - **Transient API error or timeout:** the plan retries Google's 503s on its own for two minutes,
      and authentication retries once. For an error that outlasts that, or one during the apply,
      re-run the failed jobs with `gh run rerun "$RUN" --repo a-novel/infra --failed`. Every job
-     plans again, so a re-run is safe. A re-run applies only while its commit is still `master`'s
-     head. Once `master` has moved on, it refuses, and a deploy run by hand applies the latest code
-     instead.
+     plans again, so a re-run is safe. Only an admin re-runs a manual or downtime deploy, since
+     each job that applies checks the role of whoever starts the re-run. A re-run applies only
+     while its commit is still `master`'s head. Once `master` has moved on, it refuses, and a
+     deploy run by hand applies the latest code instead.
    - **Failed migrations or smoke Job:** the previous pods keep serving, since the workloads roll
      only after the migrations. A migration still running after 40 minutes fails the same way. Read
      the Job's logs, here in JSON Keys' namespace:

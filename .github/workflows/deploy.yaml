@@ -65,6 +65,7 @@ jobs:
       github: ${{ steps.changes.outputs.github }}
     steps:
       # A manual or downtime run applies every root, and anyone with write access can start either.
+      # Each job that applies checks again, since re-running one skips this job.
       - if: github.event_name != 'push'
         uses: a-novel-kit/workflows/generic-actions/require-role@v1.87.2
         with:
@@ -181,6 +182,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - if: github.event_name != 'push'
+        uses: a-novel-kit/workflows/generic-actions/require-role@v1.87.2
+        with:
+          roles: admin
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -205,6 +211,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - if: github.event_name != 'push'
+        uses: a-novel-kit/workflows/generic-actions/require-role@v1.87.2
+        with:
+          roles: admin
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -230,6 +241,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - if: github.event_name != 'push'
+        uses: a-novel-kit/workflows/generic-actions/require-role@v1.87.2
+        with:
+          roles: admin
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -321,6 +337,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - if: github.event_name != 'push'
+        uses: a-novel-kit/workflows/generic-actions/require-role@v1.87.2
+        with:
+          roles: admin
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -350,6 +371,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - if: github.event_name != 'push'
+        uses: a-novel-kit/workflows/generic-actions/require-role@v1.87.2
+        with:
+          roles: admin
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
