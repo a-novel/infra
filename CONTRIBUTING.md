@@ -229,21 +229,24 @@ It also lints the shell scripts with shellcheck, the workflows with actionlint, 
 and actions with zizmor, under the fleet's config. Run them from their images, at the versions CI
 pins: actionlint's in `main.yaml`, shellcheck's and zizmor's in the fleet's `lint-shell` and
 `lint-workflows` actions, at the release `main.yaml` calls. Read those two pins and the zizmor
-config from a [kit/workflows](https://github.com/a-novel-kit/workflows) checkout, here beside this
-one in the workspace:
+config at that release from a [kit/workflows](https://github.com/a-novel-kit/workflows) checkout,
+here beside this one in the workspace:
 
 ```bash
 ci=.github/workflows/main.yaml
 kit=../../kit/workflows
 tag="$(sed -n 's|.*/lint-shell@||p' "$ci")"
 pin() { git -C "$kit" show "${tag}:$1/action.yaml" | sed -n 's/^ *version: "\(.*\)"$/\1/p'; }
+zizmor_config="$(mktemp)"
+git -C "$kit" show "${tag}:security-actions/lint-workflows/zizmor.yml" >"$zizmor_config"
 git ls-files -z '*.sh' | xargs -0 podman run --rm -v "$PWD:/mnt:z" -w /mnt \
   "docker.io/koalaman/shellcheck:v$(pin generic-actions/lint-shell)"
 podman run --rm -v "$PWD:/repo:z" -w /repo \
   "docker.io/rhysd/actionlint:$(sed -n '/depName=rhysd\/actionlint/{n;s/^ *version: //p;}' "$ci")" -pyflakes=
-podman run --rm -v "$PWD:/src:ro,z" -v "$kit/security-actions/lint-workflows/zizmor.yml:/zizmor.yml:ro,z" \
+podman run --rm -v "$PWD:/src:ro,z" -v "$zizmor_config:/zizmor.yml:ro,z" \
   "ghcr.io/zizmorcore/zizmor:$(pin security-actions/lint-workflows)" \
   --offline --config /zizmor.yml --collect=workflows,actions /src
+rm -f "$zizmor_config"
 ```
 
 CI also shellchecks the Bash steps of `.github/actions/*/action.yaml`, which actionlint never
