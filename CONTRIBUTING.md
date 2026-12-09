@@ -15,10 +15,13 @@ cover the operations that still need a human. Two deeper pages hold what a plan 
 
 ## From pull request to production
 
-Every change is a pull request. CI plans each root with a read-only identity, and a few kinds of
-change need a maintainer's label. Merging deploys the change: [`deploy.yaml`](.github/workflows/deploy.yaml)
-applies the roots, and waits on the cluster's migrations and health checks. Nobody applies by hand,
-except bootstrap during a rebuild from nothing.
+Every change is a pull request. CI plans bootstrap, foundation and the cluster root on each one,
+with a read-only identity. It plans the Grafana and GitHub roots only when the merge would apply
+them, and a person's run of those waits in the `plan` environment until a maintainer, an owner or an
+admin admits it. A few kinds of change need a maintainer's label. Merging deploys the change:
+[`deploy.yaml`](.github/workflows/deploy.yaml) applies the roots, and waits on the cluster's
+migrations and health checks. Nobody applies by hand, except bootstrap during a rebuild from
+nothing.
 [Ops basics](docs/ops-basics.md#from-a-pull-request-to-production) walks through each step, and
 disabling `deploy.yaml` [freezes production](docs/runbooks/deployments.md#freeze-production).
 
@@ -43,7 +46,7 @@ Each root is split by owner and blast radius, as
 | `modules/github-organization`              | One organization's repositories and their config, for the GitHub root.            |
 | `modules/smoke-check`                      | The health check every service shares, which the cluster runs.                    |
 | `.github/actions/`, `.github/workflows`    | The pipeline that plans, deploys and checks production.                           |
-| `.github/scripts/`                         | The pipeline's rules that can stop or misdeploy production, with their tests.     |
+| `.github/scripts/`                         | Rules that can stop or misdeploy production, tested but for `root-changes.sh`.    |
 
 - **Put a resource in the root that owns its lifecycle.** A service's workloads and database go in
   the cluster root, its release pins and secret versions in the cluster root's
@@ -85,13 +88,18 @@ Each root is split by owner and blast radius, as
 - **Upgrade a PostgreSQL major during a planned downtime.** Its plan needs the `allow-downtime`
   label, as [PostgreSQL major upgrades](docs/runbooks/database.md#postgresql-major-upgrades)
   describes.
+- **Let only named humans start a maintenance Job.** Authentication's are the model, as
+  [Cluster](docs/architecture.md#cluster) describes: a suspended template, a role for the named
+  operators, and an admission policy that holds their Jobs to the template.
 - **Bring a workload's Grafana coverage with it, and keep it current.** Its thresholds, database
   queries, Services tab and silent promises come with the pull requests that deploy it. A release
   that renames a span, an attribute, a table or a column updates them in the same train, as
   [Grafana coverage](docs/grafana.md) describes.
 - **Update the runbook** in the same pull request when you change a manual operation.
 - **Write a runbook command for the identity that runs it.** A command ops cannot run belongs in a
-  workflow.
+  workflow. Name each `gcloud` target in the command, its `--project` and its location, as a literal
+  from the sources [the runbooks](docs/runbooks/README.md) list, or a variable the same block sets.
+  The reader's active `gcloud` configuration then never redirects it.
 - **Comment the why.** HCL comments follow the fleet's
   [code comments](https://a-novel-kit.github.io/stack/practices/code-comments) practice.
 
@@ -104,7 +112,6 @@ providers and needs no credentials.
   itself. Mock the providers, give the remote state with `override_data`, and assert the security
   contracts that matter:
   - no external IP;
-  - no load balancer outside the platforms' Gateways;
   - numeric secret versions;
   - digest-pinned images;
   - deny-all egress below the allows;
@@ -131,7 +138,8 @@ providers and needs no credentials.
 
 The deploy proves admission live: after each cluster apply, `Check admission` sends the fixtures in
 the cluster root's `tests/admission` as dry runs. Each refused fixture must fail on Pod Security or
-an admission policy, and each admitted one must pass.
+an admission policy, and each admitted one must pass. The refused `load-balancer.json` proves that
+only the platforms' Gateways create load balancers.
 
 ## Workflows and scripts
 
@@ -157,16 +165,19 @@ Each need below has a native answer:
   tools, such as the downtime window and its announcements, the release pins and the release
   provenance, live in `.github/scripts` as zero-dependency `.mjs` modules, run with the runner's
   Node. Pure exported functions carry the rules, `main` runs the CLIs around them, and
-  `lint-repository` runs their tests.
+  `lint-repository` runs their tests. Two such rules have no test yet.
+  `.github/scripts/root-changes.sh` picks the roots a deploy applies, and whether `plan-grafana` and
+  `plan-github` run. `.github/actions/tofu/policy.jq` is the gate on deletions, downtime and failed
+  checks.
 - **Port a step for its rules, not to shorten it.** A port runs longer than the Bash it replaces.
   Prove it before review: run the old step and the script on the same inputs, with stub CLIs that
   log their calls, and compare the calls, the outputs and the file edits.
 - **Add no Node toolchain.** The repository holds no `package.json` and no dependency. CI runs
   Prettier and `renovate-config-validator` through `npx`, at the versions Renovate tracks in
   `main.yaml`.
-- **Give each root its own `plan-<root>` job.** Every `main.yaml` job ID is a required check, and
-  matrix or reusable-workflow jobs report other context names. `drift.yaml` finds the roots on disk
-  instead. Renaming or removing a job needs an admin-bypass merge, as
+- **Give each production root its own `plan-<root>` job.** Every `main.yaml` job ID is a required
+  check, and matrix or reusable-workflow jobs report other context names. `drift.yaml` finds the
+  roots on disk instead. Renaming or removing a job needs an admin-bypass merge, as
   [Other cases](docs/runbooks/deployments.md#other-cases) describes.
 - **Call a local action as `$/.github/actions/<name>`,** GitHub's self-repository syntax, which
   zizmor prefers. `.github/actionlint.yaml` ignores actionlint's false positive on it.
@@ -186,10 +197,10 @@ Each need below has a native answer:
   CI. Set `CLOUDSDK_CORE_DISABLE_PROMPTS: "1"` on the step, and pass `--quiet`. A test stub that
   accepts every call hides the prompt, so make stubs refuse an unconfirmed call.
 - **Start timed work from Cloud Scheduler.** GitHub starts this repository's scheduled workflows
-  hours late, whatever the cron. The downtime announcements run on Cloud Workflows, and the
-  `github-dispatch` clock, bootstrap's `github_dispatch_schedules`, dispatches the timed workflows
-  at their own crons: infra's daily drift check and its sweep every 10 minutes, and each `.github`
-  repository's. The cron in `drift.yaml` runs only the three-hourly downtime check.
+  hours late, whatever the cron. The downtime announcements run on Cloud Workflows. The
+  `github-dispatch` clock dispatches each workflow that bootstrap's `github_dispatch_schedules`
+  lists, at its own cron, infra's daily drift check and its sweep every 10 minutes among them. The
+  cron in `drift.yaml` runs only the three-hourly downtime check.
 - **Chain an admin-gated workflow with `workflow_run`.** A run dispatched with `github.token` belongs
   to `github-actions[bot]`, which `require-role admin` refuses. `deploy.yaml` therefore runs on the
   `workflow_run` of `downtime` on `master`, whose run inherits the downtime run's triggering actor.
@@ -262,7 +273,8 @@ Each job of `main.yaml` is a required check:
 | `lint-repository`     | Prettier, the Renovate config, the workflow scripts, shell and workflow linters.    |
 | `scan-infrastructure` | Trivy on the repository.                                                            |
 | `scan-secrets`        | gitleaks on the working tree, with the fleet baseline.                              |
-| `plan-<root>`         | The root's real plan, with the read-only identity.                                  |
+| `plan-scope`          | Which of the Grafana and GitHub roots the merge would apply, and so plans.          |
+| `plan-<root>`         | A production root's real plan, with a read-only identity.                           |
 
 ## Plan against production
 
@@ -292,9 +304,9 @@ BASE="$(mktemp -d)"
 git fetch origin master
 git archive origin/master | tar -x -C "$BASE"
 tofu -chdir="$BASE/$ROOT" init -backend=false
-tofu -chdir="$BASE/$ROOT" test -verbose >"$BASE/master.txt"
+tofu -chdir="$BASE/$ROOT" test -verbose -no-color >"$BASE/master.txt"
 tofu -chdir="$ROOT" init -backend=false
-tofu -chdir="$ROOT" test -verbose >"$BASE/branch.txt"
+tofu -chdir="$ROOT" test -verbose -no-color >"$BASE/branch.txt"
 diff "$BASE/master.txt" "$BASE/branch.txt"
 ```
 
@@ -303,6 +315,17 @@ diff "$BASE/master.txt" "$BASE/branch.txt"
 Tell the reviewer what each root's plan should show. List in the description the imports, in-place
 changes and deletions you expect in each root, with the reason for each. The reviewer compares that
 list with the plans in the job summaries.
+
+List as well each step your change needs by hand, which no plan shows, and who holds it.
+[Roles and access](https://a-novel-kit.github.io/stack/process/roles) defines the roles:
+
+| Step                                                                                               | Who                                       |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| The `allow-resource-deletion` or `allow-downtime` label                                            | A maintainer or an admin                  |
+| A [planned downtime](docs/runbooks/downtime.md)                                                    | An admin of infra: `owners-infra` or core |
+| The admin-bypass merge after a [required check's rename](docs/runbooks/deployments.md#other-cases) | An admin of infra                         |
+| The re-run of a [deploy's failed jobs](docs/runbooks/deployments.md#a-deploy-failed)               | A developer of infra                      |
+| A [GitHub setting](docs/runbooks/setup.md#github-settings) the GitHub root does not manage         | Core                                      |
 
 - **Split the stages a label gates.** A stage that needs `allow-resource-deletion` or
   `allow-downtime` goes in its own pull request, apart from the stages that need neither, so the

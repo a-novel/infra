@@ -1,9 +1,10 @@
 # Change safety
 
 This document is about the changes that plan green and still fail at apply, or apply and break
-something. A pull request plans each root as the read-only `infra-plan` identity, against the state
-the last deploy left. The plan never renders a chart, never meets the deploy identity's permissions
-and never asks Google or a controller whether it will accept the call. Each rule below comes from a
+something. A pull request plans bootstrap and the production roots against the state the last
+deploy left, as a read-only identity: `infra-plan`, or `infra-reviewed-plan` for the Grafana and
+GitHub roots. The plan never renders a chart, never meets the deploy identity's permissions and
+never asks Google or a controller whether it will accept the call. Each rule below comes from a
 deploy that failed or a resource that nearly went. Read the sections that match your change before
 you open its pull request. [Contributing](../CONTRIBUTING.md) covers the workflow around them.
 
@@ -19,23 +20,26 @@ deploy identity's permissions, Google's quotas and each controller's own validat
 - **Check the deploy identity's role before you remove an `ignore_changes` entry.** OpenTofu then
   calls the APIs that set that attribute, which it never called before. Removing the entry that
   ignored a Cloud Scheduler job's `paused` failed the next deploy on `cloudscheduler.jobs.pause`.
-- **Keep a quota ceiling at or above recent usage.** Google refuses a lower one at apply, with
-  `QUOTA_DECREASE_BELOW_USAGE`, and the deploy stops at foundation until a revert merges. Google's
-  recent usage outlasts the 10-minute average its quota pages describe: a CPU ceiling was still
-  refused 1.5 hours after usage fell. Set a new ceiling at the current peak and keep it. The node
+- **Keep a quota ceiling at or above recent usage.** Google refuses a lower one at apply, as one
+  that `decreases effective quota unsafely` and is `below recent quota usage`. The deploy then stops
+  at foundation until a revert merges. Google's recent usage outlasts the 10-minute average its
+  quota pages describe: a CPU ceiling was still refused 1.5 hours after usage fell. Set a new ceiling at the current peak and keep it. The node
   pool's maximum and the namespaces' budgets bound the actual usage.
 - **Review a Helm chart major by hand.** Its plan compares the chart's version and values, and never
   renders the templates. [Review a dependency update](../CONTRIBUTING.md#review-a-dependency-update)
   shows how.
 - **Check a Gateway change live.** GKE's Gateway controller refuses some values the Gateway API
-  accepts, after a green apply, and the load balancer keeps its last good config. After the deploy,
+  accepts, such as a `RequestRedirect` with 308 (`GWCER104`: 301 or 302 only). The refusal comes
+  after a green apply, and the load balancer keeps its last good config. After the deploy,
   check that [Gateway refused](runbooks/alerts.md#gateway-refused) stays quiet, then read the live
   result, such as a response header or a backend service's `timeoutSec`.
 
 ## Move, adopt and forget
 
 [Move, adopt or forget a resource](runbooks/state.md#move-adopt-or-forget-a-resource) gives the
-blocks. The traps lie in the import IDs and in what a destroy takes with it.
+blocks. A `moved` block renames an address within one state, and an `import` block in the new root
+adopts a resource from another root's state. The traps lie in the import IDs and in what a destroy
+takes with it.
 
 - **Generate each import ID from the old state's attributes.** A hand-typed ID plans an import of
   something else, or nothing. The formats differ by type:
@@ -64,19 +68,29 @@ Mocked providers cannot import, which limits the tests of a root with `import` b
 
 ## Cross-root reads
 
-Roots read each other in two ways, and only the first shows in a plan.
+Roots read each other in two ways. A reader's plan sees both reads, but only when the reader runs.
 
 - **Applied outputs, through `terraform_remote_state`.** The cluster root reads foundation's
   outputs, bootstrap's Barman buckets and the Grafana root's Faro collectors. The GitHub root reads
-  the Grafana root's Faro apps, and the drill roots read bootstrap's buckets. A new output, or a new
-  key in one, such as a platform's edge, must deploy before a root reads it, or the reader's plan
-  fails on a missing attribute. Ship the output in its own pull request first.
+  the Grafana root's Faro apps. The drill roots read bootstrap's Barman outputs, and
+  `recovery-database` also reads `recovery-cluster`'s cluster. A new output, or a new key in one,
+  such as a platform's edge, must deploy before a root reads it, or the reader's plan fails on a
+  missing attribute. Ship the output in its own pull request first.
+- **Grant a new reader the producer's state first.** Bootstrap limits the Grafana and GitHub roots'
+  identities to their own state prefixes, `grafana/` and `github/`, and grants the GitHub root a
+  read of `grafana/`. A new `terraform_remote_state` read in either root needs a bootstrap grant on
+  the producer's prefix, deployed first.
 - **Committed inputs, through `provider::terraform::decode_tfvars`.** The cluster root reads
   foundation's `terraform.tfvars` and each `releases/<service>.tfvars`. The Grafana root reads
   foundation's node pool and the cluster root's databases and counter stores. `recovery-database`
-  reads the cluster root's databases, each release file's database pin and foundation's management
-  project. No plan shows these reads. Before you remove or rename an input, grep the whole
-  repository for its name, `environments/recovery*` included.
+  reads the cluster root's databases, add-on images and backup server name, each release file's
+  database pin and foundation's management project. Each read takes the pull request's own files,
+  so the reader's plan or tests fail on a removed key. Before you remove or rename an input, grep
+  the whole repository for its name, `environments/recovery*` included.
+- **List a new committed input in `.github/scripts/root-changes.sh`** when bootstrap, the Grafana
+  root or the GitHub root reads it. A pull request plans the Grafana and GitHub roots, and a deploy
+  applies those three, only when a file that script lists for them changes. An unlisted input's
+  change reaches neither the plan nor the deploy.
 
 ## Retire protected resources
 
@@ -97,9 +111,6 @@ covers the label. Retiring a protected resource also takes the right order.
   resource from state on a 404, and Artifact Registry answers 403 for a missing repository. Every
   refresh of the orphaned grants then fails, under a `removed` block too, until an operator runs a
   `tofu state rm` of each grant.
-- **Wait about ten minutes after a service account is deleted** before you re-run the jobs that
-  failed with `Deleted member '…?uid=…' is not deleted`. The deletion is still propagating, and IAM
-  writes that name the account fail meanwhile.
 - **Forget the deploy identity's own grant on a resource the same apply deletes.** A revoke could
   run first and turn the deletion into a 403. The grant goes with the resource.
 
@@ -119,8 +130,8 @@ covers the label. Retiring a protected resource also takes the right order.
   OpenTofu orders that destroy before an update to any resource its state recorded as a dependency
   at creation, whatever the configuration says now. A permission granted through one of those
   resources arrives too late: the destroy fails, and so does every re-run. For the same reason,
-  never make a resource `depends_on` an IAM role or member to order one creation: the edge then
-  binds every later replacement.
+  never make a resource `depends_on` an IAM role that a later change updates, such as a custom role
+  that gains a permission. A fixed grant, such as a service agent's role, is safe to order on.
 - **Create a newly enabled API's service agent yourself.** Google creates it lazily, and Workflows
   once refused the first workflow with `service agent does not exist`. Declare the agent with
   `google_project_service_identity`, on `google-beta`, and grant its `serviceAgent` role before the
@@ -154,9 +165,10 @@ covers the label. Retiring a protected resource also takes the right order.
   carry for the lineage, plans as an in-place update the provider never sends. To change a created
   Job's template, recreate the Job with `replace_triggered_by` or a new name.
 - **End a Job before the apply stops waiting on it.** Its `active_deadline_seconds` stays below its
-  `timeouts.create`, which `modules/cluster-job` validates. A Job that outlives the wait stays
-  tainted and running. The next deploy replaces it, which the plan policy counts as harmless, and
-  the replacement deletes it with `Foreground` propagation, killing its pod mid-run.
+  `timeout`, which `modules/cluster-job` validates and passes on as the Job's `timeouts.create`. A
+  Job that outlives the wait stays tainted and running. The next deploy replaces it, which the plan
+  policy counts as harmless, and the replacement deletes it with `Foreground` propagation, killing
+  its pod mid-run.
 - **Fit every wait under an hour.** The kubernetes provider reaches the cluster with one Google
   access token per apply. The migrations Job gives a migration 40 minutes, under a 45-minute wait,
   in a 60-minute deploy job.
@@ -165,10 +177,16 @@ covers the label. Retiring a protected resource also takes the right order.
   it, and the module adds one when `max` exceeds `min`. `{ min = 2, max = 2 }` therefore leaves an
   existing workload at its old count. On a one-pod workload, the disruption budget that `min` adds
   then blocks every drain of the pod's node.
-- **Review a gRPC workload's call cap with its memory limit.** `GRPC_MAX_CONCURRENT_CALLS` sits
-  beside `GOMEMLIMIT` in the cluster root: the cap times one call's peak memory fits the memory
-  limit. `cluster-workload` makes a gRPC workload's Service headless, so callers spread their calls
-  across its pods. An HTTP workload keeps its ClusterIP.
+- **Fit a raised pod count or request in its namespace's budget.** The cluster root's
+  `service_budgets` caps what a namespace's pods request. A budget covers a rollout's surge pod,
+  the database's two instances and the jobs. The plan passes either way, since the tests only check
+  that each quota equals its input, and the quota refuses the new pods once the change applies. A
+  quota on requests also refuses a container that sets none, so each namespace's limit range gives
+  such a container a small request.
+- **Review a gRPC workload's call cap with its `GOMEMLIMIT`.** When a gRPC workload sets
+  `GRPC_MAX_CONCURRENT_CALLS`, as GenAI does beside `GOMEMLIMIT`, the cap times one call's peak
+  memory fits under `GOMEMLIMIT`. `cluster-workload` makes a gRPC workload's Service headless, so
+  callers spread their calls across its pods. An HTTP workload keeps its ClusterIP.
 
 ## Network and perimeter
 
@@ -194,8 +212,10 @@ covers the label. Retiring a protected resource also takes the right order.
   `kube-dns` times out every lookup with `Errno -3`. The cluster root's test requires both.
 - **Try a perimeter rule in the dry-run spec first.** The perimeter enforces its status, and its
   spec repeats the status. A rule added to the spec alone logs the calls it would refuse in the
-  project's `cloudaudit.googleapis.com/policy` log, beside the calls the status refused. Prove the
-  change with a real call from a workload.
+  project's `cloudaudit.googleapis.com/policy` log, beside the calls the status refused.
+  Foundation's `keeps_api_calls_inside_production` test requires the spec to equal the status, so
+  the trial pull request relaxes that assertion, and the pull request that enforces the rule
+  restores it. Prove the change with a real call from a workload.
 - **Restrict every API the workload project enables.** Foundation's test fails a pull request that
   enables an API without adding it to the perimeter's restricted services. A new call that crosses
   the perimeter needs its rule in the same pull request.
@@ -222,8 +242,8 @@ covers the label. Retiring a protected resource also takes the right order.
   - `storage.multipartUploads.create` and `.abort`: base backups upload through Cloud Storage's XML
     multipart API, and WAL as single objects. Without them, WAL archives while every base backup
     fails with a 403.
-- **Check the cluster's DNS first when Barman fails without a 403,** as the WAL archiving bullet of
-  [Grafana alerts](runbooks/alerts.md#grafana-alerts) describes.
+- **Check the cluster's DNS first when Barman exits with status 4 on its token,** as the archiving
+  bullet of [Grafana alerts](runbooks/alerts.md#grafana-alerts) describes.
 
 ## Service TLS
 
@@ -259,7 +279,8 @@ cluster, as [Inspect a database](runbooks/database.md#inspect-a-database) shows.
   `default.tflock` only if none exists, and Google's client retries a write whose answer it lost.
   When the lost write had succeeded, the retry fails on the lock it created: tofu reports the lock
   as held by its own runner, and never releases it. `.github/scripts/own-lock.mjs` finds a lock
-  whose `Who` is the runner, and the action releases it by its ID, then retries. The action never
+  whose `Who` is the runner, and the action releases it by its ID. A plan then retries within its
+  window. A failed apply only releases the lock, so the next deploy can take it. The action never
   releases another writer's lock, which may belong to a live run. A cancelled deploy's lock goes
   through [Remove a stale lock](runbooks/state.md#remove-a-stale-lock). One tofu attempt can retry
   for minutes, so the plan's retry window starts at the first failure.

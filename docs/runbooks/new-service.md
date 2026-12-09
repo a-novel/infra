@@ -2,8 +2,10 @@
 
 This runbook brings a backend service to the production cluster, from its release to its first
 recovery drill. narrative-engine is the worked example: each step links the pull request that did
-it. A platform takes the same steps, and its public edge joins step 3, as a-novel/infra#1393 gave
-the account platform before a-novel/infra#1404 ran it.
+it. A platform follows the same order without a database. Its public edge joins step 3, and its
+`platforms` entry replaces the workloads in step 5. It skips the Barman bucket, the database, the
+health checks and step 7. a-novel/infra#1393 gave the account platform its edge before
+a-novel/infra#1404 ran it.
 
 The pull requests merge in order, each one deployed before the next.
 
@@ -33,7 +35,7 @@ The cluster runs a service only once it meets the cluster's contracts, in its ow
 ## 2. Release it
 
 Core or the service's owners cut the release from **Actions → release** in its repository. Its
-`deploy` job dispatches `pin-release.yaml`, which skips a repository infra does not pin yet, so
+`deploy` job starts infra's `pin-release.yaml`, which skips a repository infra does not pin yet, so
 step 5 writes the first pins by hand. Every later release pins itself, as
 [Deployments](deployments.md#release-a-service) shows.
 

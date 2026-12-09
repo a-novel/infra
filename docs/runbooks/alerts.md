@@ -90,10 +90,9 @@ Alloy gives each request, job run and email send an outcome, which the dashboard
   takes over. A failed `health` run is a failed [health check](#health-checks).
 - **A full volume, a lagging replica or failing archiving:** read the database's state on the
   CloudNativePG dashboard first. Barman's archive errors appear in the instance's logs. Never
-  delete WAL by hand. When Barman reports `Project was not passed`, or exits with status 4, check
-  the cluster's DNS first: its sidecar takes the Workload Identity project and token from
-  `metadata.google.internal`. A `GOOGLE_CLOUD_PROJECT` variable moves the failure to the token
-  without curing it.
+  delete WAL by hand. When Barman exits with status 4 because it cannot fetch its token from
+  `metadata.google.internal`, check the cluster's DNS first: the sidecar takes its Workload
+  Identity token from that host.
 - **A failing share during a database switchover:** the switchover breaks every connection to the
   old primary, and the calls in flight fail with PostgreSQL's 57P01 or 57P03, which count as
   transient. At low traffic one such call crosses the threshold, and the alert fires for about ten

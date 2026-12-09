@@ -71,12 +71,13 @@ deploy:  bootstrap ─┬─► foundation ─► cluster: images, migrations, w
    resolved. It merges through a merge queue, as a single squashed commit. An author cannot approve
    their own pull request, so a maintainer or admin reviews and approves it. An admin may instead
    approve their own pull request with `approve-pr.yaml`, which refuses anyone else's. A bot's pull
-   request merges on its own only as a release pin, or as a version update Renovate itself put on
-   auto-merge: the Agent App approves and queues it. Renovate puts every minor or patch update on
-   auto-merge. Its plans still need a label for a deletion or a downtime, and its Grafana and
-   GitHub plans a maintainer's admission, so such an update waits for a maintainer. Anything else
-   a bot opens, such as a major update, waits for a maintainer's or an admin's review like a
-   person's.
+   request merges on its own only in the strict cases
+   [How they merge on their own](https://a-novel-kit.github.io/stack/process/dependency-updates#how-they-merge-on-their-own)
+   lists for this repository, such as a release pin: the Agent App approves and queues it.
+   Renovate puts every minor or patch update on auto-merge. Its plans still need a label for a
+   deletion or a downtime, and its Grafana and GitHub plans a maintainer's admission, so such an
+   update waits for a maintainer. Anything else a bot opens, such as a major update, waits for a
+   maintainer's or an admin's review like a person's.
    Repository admins can bypass these rules.
 4. **The deploy.** A merge starts `deploy.yaml`. It applies each root that changed since the last
    successful deploy: bootstrap, then foundation, then the cluster, Grafana and GitHub roots.
@@ -191,14 +192,16 @@ these pieces:
   workloads and database. Its `releases/<service>.tfvars` holds one service's release pins and
   secret versions, so a release changes one file.
 - **One workload project, one cluster.** Every service runs on the workload project's cluster, and
-  Kubernetes keeps them apart: each namespace has its own identities, budget, database, secrets and
-  network policies, under Pod Security's restricted level and two admission policies. The deploy
-  checks that isolation after each apply. Propose no project per service: each one needs a cluster
-  of its own, with its own nodes and a management fee the free tier covers only once.
+  Kubernetes keeps them apart: each namespace has its own identities, budget and network policies,
+  and its service's own database and secrets when it has them, under Pod Security's restricted level
+  and two admission policies. After each apply, the deploy checks that admission still refuses what
+  it must. Propose no project per service: each one needs a cluster of its own, with its own nodes
+  and a management fee the free tier covers only once.
 - **Roots read each other.** The cluster root reads foundation's applied outputs with
   `terraform_remote_state`, so a new foundation output deploys in its own pull request first. Roots
-  also read each other's committed `terraform.tfvars`, which no plan shows, as
-  [Cross-root reads](change-safety.md#cross-root-reads) lists.
+  also read each other's committed inputs, `terraform.tfvars` and the release files, as
+  [Cross-root reads](change-safety.md#cross-root-reads) lists with the reads a pull request can
+  miss.
 - **Fix forward.** Nothing undoes a change. A faulty change is fixed by a new pull request, a bad
   release by a hotfix, and damaged data goes back through recovery, as
   [Deployments](runbooks/deployments.md#fix-a-bad-change) describes. When a fix is too slow, make
@@ -209,4 +212,5 @@ these pieces:
   - A Deployment moves to new pods only once their probes pass.
   - Images are pinned by digest, and copied only after their provenance is verified.
   - Custom code is limited to the health checks the cluster runs, and to the pipeline's rules in
-    `.github/scripts`, each with its tests.
+    `.github/scripts` and the tofu action's `policy.jq`. Each Node script has its tests.
+    `root-changes.sh` and `policy.jq` have none.

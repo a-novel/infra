@@ -41,7 +41,8 @@ its spans otherwise folds every route into one line.
      small table or a uuidv7 key range.
    - Return a row from an empty table: aggregate without `GROUP BY`, or `GROUP BY ROLLUP` with a
      `coalesce(<label>, 'all')`. An empty table then reads 0, and only a failing query reads as no
-     data.
+     data. Authentication's `short_codes` and JSON Keys' `keys` group by `usage` without a rollup,
+     so an empty window or table reads as no data there.
    - Grant columns, never tables: `GRANT SELECT (<columns>) ON <table> TO cnpg_metrics_exporter;`.
      A test pins that shape.
    - Prove each query as the exporter, on the service's migrations. Run the migrations and grants as
@@ -91,7 +92,8 @@ queries and grants that read it, in the same train:
 - **Group one of two unlabeled queries `by (name)`.** Both take the same name, and a
   transformation's frame `filter` applies to every frame. Grouped, the series takes the span's
   name.
-- **Pin a trace panel's range with `timeFrom: "24h"`.** TraceQL reads 25 hours at most.
+- **Pin a trace panel's range with `timeFrom: "24h"`.** Tempo caps a TraceQL metrics query at 24
+  hours by default.
 - **Read back what Grafana stored.** Post the spec to
   `/apis/dashboard.grafana.app/v2/namespaces/<stack namespace>/dashboards?dryRun=All`, and compare
   the returned spec with the source. After the deploy, read each panel's frames and display names

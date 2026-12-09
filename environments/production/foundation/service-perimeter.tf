@@ -62,7 +62,8 @@ locals {
 
 # The perimeter enforces its status. Its dry-run spec repeats the status, so the policy audit log
 # holds only refused calls. To try a rule before enforcing it, add it to the spec alone: the log then
-# also holds the calls the spec would refuse.
+# also holds the calls the spec would refuse. The foundation test requires the spec to equal the
+# status, so the trial relaxes that assertion, and the change that enforces the rule restores it.
 #
 # The spec stays explicit. The perimeter ran its spec in dry run before it enforced it, and Google
 # keeps a spec until a request clears it, which the provider never sends. A spec beside
