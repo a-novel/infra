@@ -46,8 +46,9 @@ Services keep apart inside the cluster, each in its own namespace, as [Cluster](
   `smtp-relay.gmail.com`, `script.google.com` and `script.googleusercontent.com` answer each client
   location with another frontend, so they match the `google-services` address group instead: every
   range Google announces, minus those its Cloud customers rent. `refresh-google-ranges.yaml` proposes
-  Google's latest list daily, and its pull request merges alone when it holds exactly what Google
-  publishes.
+  Google's latest list daily, and its pull request
+  [merges on its own](https://a-novel-kit.github.io/stack/process/dependency-updates#how-they-merge-on-their-own)
+  when it holds exactly what Google publishes.
 
   Other traffic falls through to the firewall rules, which log no verdict, so a refused connection
   shows only as the caller's own error.
@@ -74,7 +75,8 @@ Services keep apart inside the cluster, each in its own namespace, as [Cluster](
 - **An organization deny policy** keeps `infra-plan` from reading Cloud Logging entries and Cloud
   Trace, which its logging role would otherwise cover. The workloads' own logs and traces live in
   Grafana, whose plan token queries no data source, and on the cluster, whose pod logs `infra-plan`
-  never reads: it holds no basic role, and its cluster role leaves logs out, as
+  never reads. Basic Viewer reads pod logs, and no deny policy can refuse a GKE permission, so
+  `infra-plan` holds no basic role. Its cluster role leaves logs out, as
   [Identities](ops-basics.md#identities) lists. Organization admins set the policy by hand, from
   [the setup runbook](runbooks/setup.md#organization-guardrails).
 
@@ -90,13 +92,12 @@ resources, reaching the control plane through the DNS endpoint as the CI identit
   add a node before draining one.
 - **Access:** outside the network, the control plane answers only through its DNS endpoint, which
   IAM and the perimeter guard. Nodes use its internal endpoint. Operators read each service's
-  namespace through Kubernetes' `view` role, which never reads Secrets. The named maintenance
-  operators create and delete Jobs in `authentication`. An admission policy holds the Jobs they
-  create to the `maintenance` template but for their arguments.
+  namespace through Kubernetes' `view` role, which never reads Secrets.
 - **Isolation:** Dataplane V2 enforces network policies, FQDN ones included. Workload Identity gives
-  each pod its own identity, never the node's. Every namespace the cluster root manages enforces
-  Pod Security's `restricted` level and two admission policies: images only from our Artifact
-  Registry, pinned by digest, and no `LoadBalancer` Service. The services' namespaces deny all
+  each pod its own identity, never the node's, and the workloads mount no Kubernetes API token.
+  Every namespace the cluster root manages enforces Pod Security's `restricted` level and two
+  admission policies: images only from our Artifact Registry, pinned by digest, and no
+  `LoadBalancer` Service. The services' namespaces deny all
   traffic but DNS until a workload's own policy opens a path. FQDN network policies give each
   workload its own internet hosts, matched on its own lookups. After each apply, the deploy sends
   dry-run requests that admission must refuse, and one compliant pod it must admit.
@@ -114,7 +115,9 @@ resources, reaching the control plane through the DNS endpoint as the CI identit
   week, and merges a minor or patch update on its own.
 - **Service TLS:** cert-manager's ten-year `services` CA, which keeps its key when renewed, issues
   each service API a certificate for its in-cluster host, such as `rest.authentication.svc`. Each
-  API serves only TLS, on 8443. Its callers and health checks verify the host against the CA, which
+  API serves only TLS, on 8443, since passwords, codes and tokens cross the cluster, and
+  [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749#section-3.2) requires TLS on Authentication's
+  token endpoint. Its callers and health checks verify the host against the CA, which
   trust-manager copies into every service namespace as the `services-ca` ConfigMap. The kubelet's
   gRPC probe speaks only plaintext, so a gRPC server's probes check that its TLS port accepts
   connections.
@@ -144,8 +147,10 @@ resources, reaching the control plane through the DNS endpoint as the CI identit
   `account.storyverse.fr`. Foundation holds each one's address, a TLS 1.2 policy, and a Certificate
   Manager certificate the domain's DNS authorizes. Only the load balancer's ranges reach the
   platforms' pods.
-- **Scaling:** every workload runs two pods at least, which the scheduler spreads across nodes, and
-  a disruption budget keeps one serving through a drain. An autoscaler absorbs bursts only. It adds
+- **Scaling:** every workload but the counter stores and Alloy runs two pods at least, which the
+  scheduler spreads across nodes, and a disruption budget keeps one serving through a drain. Each
+  counter store and Alloy run one pod: Valkey replication is deferred, and Alloy is the cluster's
+  single collector. An autoscaler absorbs bursts only. It adds
   or removes one pod a minute at most, and removes one only after five minutes below its targets. A
   workload's maximum moves by pull request, which the `Workload autoscaler at its maximum` alert
   prompts. GenAI's server scales on CPU and on its calls in flight, at 60% of
@@ -154,9 +159,14 @@ resources, reaching the control plane through the DNS endpoint as the CI identit
   and so its OpenAI spend.
 - **Jobs:** each new migrations image runs once as a Job before its server rolls, and so does each
   new database lineage. CronJobs run JSON Keys' key rotation hourly at :10 and Authentication's
-  refresh token purge daily at 03:40 UTC, one run at a time, never retried. The suspended
-  `maintenance` CronJob holds the template of Authentication's maintenance Jobs, which the
-  [setup runbook](runbooks/setup.md) runs.
+  refresh token purge daily at 03:40 UTC, one run at a time, never retried.
+- **Maintenance Jobs:** only named humans start a maintenance Job. Authentication's suspended
+  `maintenance` CronJob holds their template, which never runs on its own: its image's default only
+  prints help. The principals in foundation's `authentication_maintenance_principals` copy it into
+  a Job whose arguments name the operation, as the
+  [setup runbook](runbooks/setup.md#rebuild-from-nothing) does, then follow and delete it. An
+  admission policy refuses any other change to the template. The Job never retries, so a failed run
+  returns to its operator.
 - **Health checks:** the shared health check, `modules/smoke-check/smoke.sh`, calls JSON Keys' and
   GenAI's `Status` RPC, Authentication's `/v2/healthcheck`, and narrative-engine's and profile's
   `/v1/healthcheck`, as the namespace's `smoke` identity with a service token for the service's
@@ -241,7 +251,9 @@ grow in place.
   `databases` CA, which keeps its key when renewed. The same CA issues its replica's
   `streaming_replica` certificate, named `streaming-replica.<service>`, which only that database
   maps to the role. The service's pods connect by that name and trust that CA beside the system
-  roots. The database refuses every connection without TLS.
+  roots. The database refuses every connection without TLS. The cluster root issues this CA rather
+  than use CloudNativePG's own, which renews every few months, while a running service loads its
+  trusted roots once.
 - **Clients:** only the pods of the service's own workloads and Jobs reach the database's port.
 - **Updates** switch over to the replica, which pauses writes for seconds. The deploy waits until
   both instances serve and WAL reaches Barman.
@@ -294,7 +306,7 @@ that namespace's `secrets` identity, which reads only its own service's secrets.
 | Kubernetes service accounts                                  | Each workload runs as its own account in its namespace, such as `rest` or `smoke`. `database` writes its Barman bucket, and `secrets` reads its service's secrets, both through Workload Identity. |
 | `<slug>-visual-ci`, `<slug>-visual-maintenance` (management) | The CI of platform-account, platform-studio, platform-template and a-novel-kit/uikit: visual-test evidence in Google Drive, no Cloud Storage access.                                               |
 | `downtime-announcer` (management)                            | Runs the planned downtime announcements; reads only the Fluxer webhook.                                                                                                                            |
-| `github-dispatcher`, `github-dispatch-clock` (management)    | The timed workflows' clock: starts the dispatcher, which reads only the dispatch tokens.                                                                                                           |
+| `github-dispatcher`, `github-dispatch-clock` (management)    | The timed workflows' clock: starts the dispatcher, which reads only the dispatch tokens. The clock's `workflows.invoker` covers the project, so the dispatcher refuses unlisted workflows.         |
 
 Data Access audit logs are on in the management project for IAM, Secret Manager, Cloud Storage and
 token exchange.
@@ -337,8 +349,12 @@ archives it.
   never deletes an environment, and the sweep never prunes. Secret sync deletes the governance
   secrets no workflow names.
 - **Only the guarded environments are managed:** `release`, with its reviewers, `governance` and
-  `sourcemaps`, each open on the refs a ruleset guards. GitHub creates the others, such as
-  `github-pages` and `copilot`.
+  `sourcemaps`, each open on the refs a ruleset guards, and `plan`, open on every ref. `plan` holds
+  a person's `plan-grafana` and `plan-github` runs, whose roots read a third party's credentials,
+  until a maintainer, an owner or an admin admits them.
+  Discovery reads every environment name an expression quotes, so infra's
+  `github.actor != vars.DEPENDENCY_BOT_LOGIN && 'plan' || ''` still names `plan`. GitHub creates
+  the others, such as `github-pages` and `copilot`.
 - **Each platform learns its Faro app from the Grafana root.** The root reads the Grafana root's
   state and sets the platform's `FARO_SOURCEMAP_APP_ID` repository variable, where its release
   build sends its source maps. The upload key is set by hand in the platform's `sourcemaps`
@@ -353,7 +369,12 @@ archives it.
 - **A pull request plans the root only when its merge applies it:** when it changes what the root
   depends on, as `.github/scripts/root-changes.sh` lists for the deploy, or carries
   `allow-resource-deletion`. Even unrefreshed, a plan reads every repository's workflows, one call
-  each, from the Plan App's hourly budget that all pull requests share.
+  each, from the Plan App's hourly budget that all pull requests share. Count the calls a new data
+  source makes before you add it: `github_repository_file` pages through each file's commit
+  history, so discovery reads files through `github_rest_api`, one call per file.
+- **An organization secret joins `scoped_secrets` only once it is scoped.** An admin first switches
+  it to selected repositories by hand. While every repository still sees it, each of the root's
+  grants fails with HTTP 409.
 - **Team access is authoritative; labels are not.** A team or person granted by hand loses access at
   the next apply. Only the managed labels are enforced: the Epic, gate and Dependabot labels stay.
   Both organizations keep no default repository labels: GitHub copies them into each new

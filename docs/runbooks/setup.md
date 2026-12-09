@@ -13,8 +13,10 @@ The GitHub root, `environments/production/github`, applies the repository's rule
 - **`require-approval`:** one approval, given after the last push, with every review thread
   resolved.
 
-Repository and organization admins can bypass both, and nobody else. Renaming or removing a job in
-`main.yaml` needs [one more step](deployments.md#other-cases).
+Repository and organization admins can bypass both, and nobody else. No bot bypasses them, since a
+merge here deploys production. The Agent and Dependencies keys sit in the `governance` environment
+of each repository whose workflows use them, and any of its default-branch workflows can read them.
+Renaming or removing a job in `main.yaml` needs [one more step](deployments.md#other-cases).
 
 Set the repository variables under **Settings → Secrets and variables → Actions**:
 
@@ -73,7 +75,10 @@ The organization's Renovate (Dependencies) and Agent Apps need access to this re
 ## Organization guardrails
 
 Some rules sit above the projects, where no CI identity holds a role. An organization admin sets
-them by hand, once:
+them by hand, once. Organization Administrator holds neither Deny Admin nor Access Context Manager
+Admin, so grant yourself the role each step below names first. An organization-level call names no
+project, so each command below bills the management project through `--billing-project`. That
+project enables the IAM and Access Context Manager APIs these calls need.
 
 - **A deny policy** keeps the plan identity away from log entries and traces, which its logging
   role would otherwise read. Pull requests can mint `infra-plan`.
@@ -87,6 +92,7 @@ Creating it needs the Deny Admin role on the organization:
 
 ```bash
 gcloud iam policies create plan-identity-data --kind=denypolicies \
+  --billing-project=a-novel-management-prod \
   --attachment-point="cloudresourcemanager.googleapis.com/organizations/1031663934757" \
   --policy-file=docs/runbooks/policies/infra-plan-data-deny.json
 ```
@@ -96,9 +102,11 @@ policy's current etag, which the file does not hold:
 
 ```bash
 gcloud iam policies update plan-identity-data --kind=denypolicies \
+  --billing-project=a-novel-management-prod \
   --attachment-point="cloudresourcemanager.googleapis.com/organizations/1031663934757" \
   --policy-file=docs/runbooks/policies/infra-plan-data-deny.json \
   --etag="$(gcloud iam policies get plan-identity-data --kind=denypolicies \
+    --billing-project=a-novel-management-prod \
     --attachment-point="cloudresourcemanager.googleapis.com/organizations/1031663934757" \
     --format='value(etag)')"
 ```
@@ -107,12 +115,16 @@ Creating the access policy and granting on it needs Access Context Manager Admin
 organization. Foundation's `access_policy_id` holds the number the list prints:
 
 ```bash
-gcloud access-context-manager policies create --organization=1031663934757 --title=agora
-POLICY="$(gcloud access-context-manager policies list --organization=1031663934757 --format='value(name)')"
+gcloud access-context-manager policies create --organization=1031663934757 --title=agora \
+  --billing-project=a-novel-management-prod
+POLICY="$(gcloud access-context-manager policies list --organization=1031663934757 \
+  --billing-project=a-novel-management-prod --format='value(name)')"
 gcloud access-context-manager policies add-iam-policy-binding "$POLICY" \
+  --billing-project=a-novel-management-prod \
   --role=roles/accesscontextmanager.policyEditor \
   --member="serviceAccount:infra-foundation@a-novel-management-prod.iam.gserviceaccount.com"
 gcloud access-context-manager policies add-iam-policy-binding "$POLICY" \
+  --billing-project=a-novel-management-prod \
   --role=roles/accesscontextmanager.policyReader \
   --member="serviceAccount:infra-plan@a-novel-management-prod.iam.gserviceaccount.com"
 ```
@@ -123,6 +135,7 @@ setting is set or read, so the deploy and plan identities read them on the organ
 ```bash
 for identity in infra-foundation infra-plan; do
   gcloud organizations add-iam-policy-binding 1031663934757 \
+    --billing-project=a-novel-management-prod \
     --role=roles/accesscontextmanager.policyReader \
     --member="serviceAccount:$identity@a-novel-management-prod.iam.gserviceaccount.com" \
     --condition=None
@@ -190,9 +203,9 @@ and every bucket name embeds the management project's number, so a rebuild start
    ```bash
    DEPLOYER="serviceAccount:infra-foundation@$MGMT.iam.gserviceaccount.com"
    gcloud organizations add-iam-policy-binding 1031663934757 --role=roles/resourcemanager.projectCreator \
-     --member="$DEPLOYER"
+     --member="$DEPLOYER" --billing-project="$MGMT"
    gcloud billing accounts add-iam-policy-binding 01BDFE-5B21E7-8393CB --role=roles/billing.user \
-     --member="$DEPLOYER"
+     --member="$DEPLOYER" --billing-project="$MGMT"
    ```
 
    Then grant the new deploy and plan identities on the access policy, as

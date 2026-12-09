@@ -18,5 +18,7 @@ from deploys and release pins to database updates and scheduled checks.
 
 The commands run from a checkout of this repository. Each `gcloud` command names its project, and
 its location when it takes one. A default left in your `gcloud` configuration never redirects it.
+The values come from foundation's `terraform.tfvars`: the `*_project_id` inputs and
+`cluster.zones`. A drill's values come from [Recovery](recovery.md).
 
 Never paste secret values, plans or state into GitHub, chat or logs.

@@ -27,7 +27,7 @@ first step:
 4. **Services:** one tab per service with its own numbers, such as tokens consumed or mails sent.
 
 A new service appears on the first three by itself. Its thresholds and its Services tab come with
-it, as [Contributing](../../CONTRIBUTING.md#rules) describes.
+it, as [Grafana coverage](../grafana.md#add-with-the-workload) describes.
 
 Core sets that home dashboard by hand, under **Administration → General → Default preferences**:
 reading it needs a role that also writes the organization, which the plan token must not hold.
@@ -90,7 +90,14 @@ Alloy gives each request, job run and email send an outcome, which the dashboard
   takes over. A failed `health` run is a failed [health check](#health-checks).
 - **A full volume, a lagging replica or failing archiving:** read the database's state on the
   CloudNativePG dashboard first. Barman's archive errors appear in the instance's logs. Never
-  delete WAL by hand.
+  delete WAL by hand. When Barman exits with status 4 because it cannot fetch its token from
+  `metadata.google.internal`, check the cluster's DNS first: the sidecar takes its Workload
+  Identity token from that host.
+- **A failing share during a database switchover:** the switchover breaks every connection to the
+  old primary, and the calls in flight fail with PostgreSQL's 57P01 or 57P03, which count as
+  transient. At low traffic one such call crosses the threshold, and the alert fires for about ten
+  minutes, then resolves alone. A faults alert at the same time is a real fault. Check that the
+  failures stopped rather than silence the alerts.
 - **A stale base backup:** the replica's 03:00 UTC backup failed or never ran. WAL still archives,
   so no data is lost yet, but a restore replays every segment since the last base backup. Read the
   namespace's events for kind `Backup`, then the replica's `plugin-barman-cloud` container logs, as
