@@ -206,7 +206,8 @@ Each need below has a native answer:
   `workflow_run` of `downtime` on `master`, whose run inherits the downtime run's triggering actor.
 - **Gate every job of a workflow reserved for admins.** "Re-run this job" skips the jobs the chosen
   one needs, the first job's gate among them, and `require-role` checks whoever started the re-run.
-  `downtime.yaml` and `recovery.yaml` therefore call `require-role admin` in each of their jobs.
+  `downtime.yaml` and `recovery.yaml` therefore call `require-role admin` in each of their jobs, and
+  `deploy.yaml` calls it in each job that applies when the run is manual or follows a downtime.
 
 ## Validate locally
 
@@ -319,13 +320,13 @@ list with the plans in the job summaries.
 List as well each step your change needs by hand, which no plan shows, and who holds it.
 [Roles and access](https://a-novel-kit.github.io/stack/process/roles) defines the roles:
 
-| Step                                                                                               | Who                                       |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| The `allow-resource-deletion` or `allow-downtime` label                                            | A maintainer or an admin                  |
-| A [planned downtime](docs/runbooks/downtime.md)                                                    | An admin of infra: `owners-infra` or core |
-| The admin-bypass merge after a [required check's rename](docs/runbooks/deployments.md#other-cases) | An admin of infra                         |
-| The re-run of a [deploy's failed jobs](docs/runbooks/deployments.md#a-deploy-failed)               | A developer of infra                      |
-| A [GitHub setting](docs/runbooks/setup.md#github-settings) the GitHub root does not manage         | Core                                      |
+| Step                                                                                               | Who                                                                                 |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The `allow-resource-deletion` or `allow-downtime` label                                            | A maintainer or an admin                                                            |
+| A [planned downtime](docs/runbooks/downtime.md)                                                    | An admin of infra: `owners-infra` or core                                           |
+| The admin-bypass merge after a [required check's rename](docs/runbooks/deployments.md#other-cases) | An admin of infra                                                                   |
+| The re-run of a [deploy's failed jobs](docs/runbooks/deployments.md#a-deploy-failed)               | A developer of infra, or an admin when the deploy was manual or followed a downtime |
+| A [GitHub setting](docs/runbooks/setup.md#github-settings) the GitHub root does not manage         | Core                                                                                |
 
 - **Split the stages a label gates.** A stage that needs `allow-resource-deletion` or
   `allow-downtime` goes in its own pull request, apart from the stages that need neither, so the
