@@ -1,6 +1,6 @@
 terraform {
   # renovate: datasource=github-releases depName=opentofu/opentofu
-  required_version = "= 1.13.13"
+  required_version = "= 1.13.14"
 
   backend "gcs" {
     bucket = "a-novel-management-prod-232403541574-tofu-state"
