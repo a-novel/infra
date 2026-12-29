@@ -113,7 +113,15 @@
         "external-secrets",
         "ghcr.io/external-secrets/external-secrets"
       ],
-      "groupName": "External Secrets"
+      "groupName": "External Secrets",
+      "minimumGroupSize": 2
+    },
+    {
+      "description": "Take External Secrets's image without a release date, which ghcr.io never gives and the hold would wait for forever. The chart is dated, so its own hold still delays the pair, and the group size above keeps the image from opening an update alone. When two releases land within a week, the image can be one release ahead of the chart.",
+      "matchFileNames": ["environments/production/cluster/**"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/external-secrets/external-secrets"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Move the k8s-monitoring chart with the images it runs in one pull request, since the chart pins its own versions of them.",
