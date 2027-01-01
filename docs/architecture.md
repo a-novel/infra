@@ -130,7 +130,7 @@ resources, reaching the control plane through the DNS endpoint as the CI identit
   pods reach Valkey, and only Alloy its exporter. Those pods share each rate limit's budget there,
   and each counts on its own while it does not answer. golib's router limit (`REST_RATE_LIMIT`)
   stays in each pod and grows with their count: it guards against floods, while the shared limits
-  guard sign-in and generations.
+  guard sign-in, document writes and plugin publishing.
 - **Telemetry:** one Alloy pod in the `alloy` namespace sends every signal to the Grafana Cloud
   stack's OTLP gateway. The workloads export their traces and logs to its OTLP/HTTP receiver. It
   gives each server and root span an outcome, `a_novel.outcome`, then derives span metrics from

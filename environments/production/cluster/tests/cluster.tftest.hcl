@@ -833,20 +833,17 @@ run "runs_narrative_engine" {
     error_message = "Narrative-engine must verify this cluster's service tokens and use its CloudNativePG database by its certificate's name."
   }
 
-  # The callees serve TLS only, so a plaintext dial reaches neither.
+  # JSON Keys serves TLS only, so a plaintext dial does not reach it.
   assert {
-    condition = alltrue([for callee in [
-      { prefix = "SERVICE_JSON_KEYS", namespace = "json-keys", workload = module.json_keys_grpc, env = local.json_keys_env, policy = kubernetes_network_policy_v1.api["json-keys/grpc"] },
-      { prefix = "SERVICE_GENAI", namespace = "genai", workload = module.genai_grpc, env = local.genai_grpc_env, policy = kubernetes_network_policy_v1.api["genai/grpc"] },
-      ] : (
-      local.narrative_engine_env["${callee.prefix}_HOST"] == one(kubernetes_manifest.service_server_certificate["${callee.namespace}/${callee.workload.service.name}"].manifest.spec.dnsNames) &&
-      local.narrative_engine_env["${callee.prefix}_PORT"] == tostring(callee.workload.service.port) &&
-      local.narrative_engine_env["${callee.prefix}_TLS"] == "true" &&
-      contains(split(",", callee.env.SERVICE_TOKEN_CALLERS), module.narrative_engine_rest.service_account) &&
-      contains([for peer in one(kubernetes_network_policy_v1.api["narrative-engine/rest"].spec).egress[0].to : one(peer.namespace_selector).match_labels["kubernetes.io/metadata.name"]], callee.namespace) &&
-      contains(flatten([for rule in one(callee.policy.spec).ingress : [for peer in rule.from : try(one(peer.namespace_selector).match_labels["kubernetes.io/metadata.name"], "")]]), "narrative-engine")
-    )])
-    error_message = "Narrative-engine must call JSON Keys and GenAI over TLS, by the names their certificates carry, as a caller each admits and reaches."
+    condition = (
+      local.narrative_engine_env.SERVICE_JSON_KEYS_HOST == one(kubernetes_manifest.service_server_certificate["json-keys/${module.json_keys_grpc.service.name}"].manifest.spec.dnsNames) &&
+      local.narrative_engine_env.SERVICE_JSON_KEYS_PORT == tostring(module.json_keys_grpc.service.port) &&
+      local.narrative_engine_env.SERVICE_JSON_KEYS_TLS == "true" &&
+      contains(split(",", local.json_keys_env.SERVICE_TOKEN_CALLERS), module.narrative_engine_rest.service_account) &&
+      [for peer in one(kubernetes_network_policy_v1.api["narrative-engine/rest"].spec).egress[0].to : one(peer.namespace_selector).match_labels["kubernetes.io/metadata.name"]] == ["json-keys"] &&
+      contains(flatten([for rule in one(kubernetes_network_policy_v1.api["json-keys/grpc"].spec).ingress : [for peer in rule.from : try(one(peer.namespace_selector).match_labels["kubernetes.io/metadata.name"], "")]]), "narrative-engine")
+    )
+    error_message = "Narrative-engine must call JSON Keys over TLS, by the name its certificate carries, as a caller it admits, and reach no other service."
   }
 
   assert {

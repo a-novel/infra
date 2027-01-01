@@ -26,7 +26,7 @@ The cluster runs a service only once it meets the cluster's contracts, in its ow
 - It serves its API over TLS from the files golib's `REST_TLS_*` or `GRPC_TLS_*` variables name.
 - It dials each service it calls over TLS, since the service APIs refuse plaintext.
   narrative-engine dialed plaintext until a-novel/service-narrative-engine#1053 added
-  `SERVICE_JSON_KEYS_TLS` and `SERVICE_GENAI_TLS`.
+  `SERVICE_JSON_KEYS_TLS`.
 - It checks its callers' service tokens against `SERVICE_TOKEN_ISSUER`, and sends its own, one per
   audience, from the files the kubelet projects.
 - It answers the shared health check: a gRPC `Status` RPC, or an HTTP health endpoint that reports

@@ -1,12 +1,10 @@
-# Narrative-engine's REST API, which stores each project's Scenes Composer and runs its AI suggestions
-# through GenAI. Studio calls it for its writers (a-novel/.github#565), and relays its streams through
-# a backend that lets them last (platforms.tf). Its pods share each rate limit's budget through its
-# counter store (counter-store.tf). golib's router limit (REST_RATE_LIMIT) stays in each pod and grows
-# with their count.
+# Narrative-engine's REST API, which stores each project, the documents its plugins write and the
+# plugin registry. Studio calls it for its writers (a-novel/.github#565). Its pods share the budget of
+# each document and publisher limit through its counter store (counter-store.tf). golib's router limit
+# (REST_RATE_LIMIT) stays in each pod and grows with their count.
 locals {
   narrative_engine_env = merge(local.database_env["narrative-engine"], local.downtime_env["narrative-engine"], local.telemetry_env["narrative-engine"].api, {
-    # A read of a whole project takes up to 128 MiB, and the reads together half of this limit: one
-    # read at a time per pod, the others waiting for it.
+    # Below the container's 512 MiB, so Go frees memory before the kernel stops the pod.
     GOMEMLIMIT              = "400MiB"
     POSTGRES_MAX_OPEN_CONNS = "10"
     POSTGRES_MAX_IDLE_CONNS = "5"
@@ -14,9 +12,6 @@ locals {
     SERVICE_JSON_KEYS_HOST  = "grpc.json-keys.svc"
     SERVICE_JSON_KEYS_PORT  = local.json_keys_env.GRPC_PORT
     SERVICE_JSON_KEYS_TLS   = "true"
-    SERVICE_GENAI_HOST      = "grpc.genai.svc"
-    SERVICE_GENAI_PORT      = local.genai_grpc_env.GRPC_PORT
-    SERVICE_GENAI_TLS       = "true"
     SERVICE_TOKEN_ISSUER    = local.service_token_issuer
     SERVICE_TOKEN_AUDIENCE  = "narrative-engine"
     SERVICE_TOKEN_CALLERS   = local.token_callers["narrative-engine/rest"]
@@ -45,17 +40,13 @@ module "narrative_engine_rest" {
   http_health_path = "/v1/ping"
   env              = local.narrative_engine_env
   secret_env       = local.narrative_engine_secret_env
-  service_tokens = {
-    (local.json_keys_env.SERVICE_TOKEN_AUDIENCE)  = "SERVICE_JSON_KEYS_TOKEN_PATH"
-    (local.genai_grpc_env.SERVICE_TOKEN_AUDIENCE) = "SERVICE_GENAI_TOKEN_PATH"
-  }
-  ca_secret       = kubernetes_manifest.database_server_certificate["narrative-engine"].manifest.spec.secretName
-  resources       = { cpu = "100m", memory = "512Mi" }
-  labels          = local.database_clients
-  pod_annotations = local.database_client_annotations
+  service_tokens   = { (local.json_keys_env.SERVICE_TOKEN_AUDIENCE) = "SERVICE_JSON_KEYS_TOKEN_PATH" }
+  ca_secret        = kubernetes_manifest.database_server_certificate["narrative-engine"].manifest.spec.secretName
+  resources        = { cpu = "100m", memory = "512Mi" }
+  labels           = local.database_clients
+  pod_annotations  = local.database_client_annotations
 
-  # Two keep the Composer up through a lost pod or node. A third, on CPU, absorbs bursts of project
-  # reads.
+  # Two keep projects up through a lost pod or node. A third, on CPU, absorbs bursts.
   replicas = { min = 2, max = 3 }
 
   # Its pods read the limiter's password as they start.

@@ -3527,7 +3527,7 @@
       "spec": {
         "id": 39,
         "title": "Projects",
-        "description": "Every project the Scenes Composer stores, and those created in the last 7 days.",
+        "description": "Every project the service stores, and those created in the last 7 days.",
         "links": [],
         "data": {
           "kind": "QueryGroup",
@@ -3695,8 +3695,8 @@
       "kind": "Panel",
       "spec": {
         "id": 41,
-        "title": "Composer writes",
-        "description": "Each hour's writes to projects, scenes, beats, layers, cells and recaps, by route. Generations have their own panel.",
+        "title": "Writes",
+        "description": "Each hour's writes to projects, to the documents of their plugins and to the plugin registry, by route.",
         "links": [],
         "data": {
           "kind": "QueryGroup",
@@ -3718,7 +3718,7 @@
                       "queryType": "traceql",
                       "metricsQueryType": "range",
                       "step": "1h",
-                      "query": "{ resource.service.name = \"service-narrative-engine\" && kind = server && name =~ \"(POST|PUT|DELETE) /v1/.*\" && name != \"POST /v1/generation\" && name != \"DELETE /v1/generation\" } | count_over_time() by (name)"
+                      "query": "{ resource.service.name = \"service-narrative-engine\" && kind = server && name =~ \"(POST|PUT|DELETE) /v1/.*\" && name !~ \".*/drift\" } | count_over_time() by (name)"
                     }
                   }
                 }
@@ -3766,8 +3766,8 @@
       "kind": "Panel",
       "spec": {
         "id": 42,
-        "title": "Project reads",
-        "description": "Each hour's reads of a whole project: loads, streams and manuscript exports. Each takes up to 128 MiB, and past one at a time per pod the others wait for a slot, so a burst here explains slow reads on Performance.",
+        "title": "Document reads",
+        "description": "Each hour's reads of a document, up to 4 MiB, and of the links between the documents of a project.",
         "links": [],
         "data": {
           "kind": "QueryGroup",
@@ -3789,7 +3789,7 @@
                       "queryType": "traceql",
                       "metricsQueryType": "range",
                       "step": "1h",
-                      "query": "{ resource.service.name = \"service-narrative-engine\" && kind = server && (name = \"GET /v1/project\" || name = \"GET /v1/project/stream\" || name = \"GET /v1/manuscript\") } | count_over_time() by (name)"
+                      "query": "{ resource.service.name = \"service-narrative-engine\" && kind = server && (name = \"GET /v1/instance\" || name = \"GET /v1/links\") } | count_over_time() by (name)"
                     }
                   }
                 }
@@ -3833,196 +3833,12 @@
         }
       }
     },
-    "narrative-engine-generations": {
-      "kind": "Panel",
-      "spec": {
-        "id": 43,
-        "title": "Generations",
-        "description": "Each hour's generation submits, cancels, and streams opened on a generation's calls.",
-        "links": [],
-        "data": {
-          "kind": "QueryGroup",
-          "spec": {
-            "queries": [
-              {
-                "kind": "PanelQuery",
-                "spec": {
-                  "refId": "A",
-                  "hidden": false,
-                  "query": {
-                    "kind": "DataQuery",
-                    "group": "tempo",
-                    "version": "v0",
-                    "datasource": {
-                      "name": "grafanacloud-traces"
-                    },
-                    "spec": {
-                      "queryType": "traceql",
-                      "metricsQueryType": "range",
-                      "step": "1h",
-                      "query": "{ resource.service.name = \"service-narrative-engine\" && kind = server && (name = \"POST /v1/generation\" || name = \"DELETE /v1/generation\" || name = \"GET /v1/generation/stream\") } | count_over_time() by (name)"
-                    }
-                  }
-                }
-              }
-            ],
-            "transformations": [
-              {
-                "kind": "Transformation",
-                "group": "renameByRegex",
-                "spec": {
-                  "options": {
-                    "regex": "^POST /v1/generation$",
-                    "renamePattern": "submitted"
-                  }
-                }
-              },
-              {
-                "kind": "Transformation",
-                "group": "renameByRegex",
-                "spec": {
-                  "options": {
-                    "regex": "^DELETE /v1/generation$",
-                    "renamePattern": "cancelled"
-                  }
-                }
-              },
-              {
-                "kind": "Transformation",
-                "group": "renameByRegex",
-                "spec": {
-                  "options": {
-                    "regex": "^GET /v1/generation/stream$",
-                    "renamePattern": "streams opened"
-                  }
-                }
-              }
-            ],
-            "queryOptions": {
-              "timeFrom": "24h"
-            }
-          }
-        },
-        "vizConfig": {
-          "kind": "VizConfig",
-          "group": "timeseries",
-          "version": "",
-          "spec": {
-            "options": {
-              "legend": {
-                "displayMode": "list",
-                "placement": "bottom"
-              },
-              "tooltip": {
-                "mode": "multi"
-              }
-            },
-            "fieldConfig": {
-              "defaults": {
-                "unit": "short",
-                "decimals": 0,
-                "custom": {
-                  "drawStyle": "bars",
-                  "fillOpacity": 70,
-                  "stacking": {
-                    "mode": "normal"
-                  }
-                }
-              },
-              "overrides": []
-            }
-          }
-        }
-      }
-    },
-    "narrative-engine-genai": {
-      "kind": "Panel",
-      "spec": {
-        "id": 44,
-        "title": "Calls to GenAI",
-        "description": "Each hour's calls to GenAI, by method and gRPC status. RESOURCE_EXHAUSTED is a user's usage cap, UNAVAILABLE an unreachable GenAI. Worry at UNAVAILABLE or INTERNAL that lasts.",
-        "links": [],
-        "data": {
-          "kind": "QueryGroup",
-          "spec": {
-            "queries": [
-              {
-                "kind": "PanelQuery",
-                "spec": {
-                  "refId": "A",
-                  "hidden": false,
-                  "query": {
-                    "kind": "DataQuery",
-                    "group": "tempo",
-                    "version": "v0",
-                    "datasource": {
-                      "name": "grafanacloud-traces"
-                    },
-                    "spec": {
-                      "queryType": "traceql",
-                      "metricsQueryType": "range",
-                      "step": "1h",
-                      "query": "{ resource.service.name = \"service-narrative-engine\" && kind = client && name =~ \"anovel[.]genai[.]v0[.].*\" } | count_over_time() by (name, span.rpc.response.status_code)"
-                    }
-                  }
-                }
-              }
-            ],
-            "transformations": [
-              {
-                "kind": "Transformation",
-                "group": "renameByRegex",
-                "spec": {
-                  "options": {
-                    "regex": "^\\{[^=]+=\"[^\"]*/([^\"]*)\", [^=]+=\"([^\"]*)\"\\}$",
-                    "renamePattern": "$1 · $2"
-                  }
-                }
-              }
-            ],
-            "queryOptions": {
-              "timeFrom": "24h"
-            }
-          }
-        },
-        "vizConfig": {
-          "kind": "VizConfig",
-          "group": "timeseries",
-          "version": "",
-          "spec": {
-            "options": {
-              "legend": {
-                "displayMode": "list",
-                "placement": "bottom"
-              },
-              "tooltip": {
-                "mode": "multi"
-              }
-            },
-            "fieldConfig": {
-              "defaults": {
-                "unit": "short",
-                "decimals": 0,
-                "custom": {
-                  "drawStyle": "bars",
-                  "fillOpacity": 70,
-                  "stacking": {
-                    "mode": "normal"
-                  }
-                }
-              },
-              "overrides": []
-            }
-          }
-        }
-      }
-    },
     "narrative-engine-refusals": {
       "kind": "Panel",
       "spec": {
         "id": 45,
         "title": "Refusals",
-        "description": "Each hour's requests answered with an error status, by route and status. 429 is a user's generation rate or the streams a caller holds open, 413 a body past its cap, 503 an unreachable GenAI or a planned downtime. Worry at any 500.",
+        "description": "Each hour's requests answered with an error status, by route and status. 429 is a visitor's request rate, a writer's document writes or a publisher's requests, 413 a body past its cap, 503 a planned downtime. Worry at any 500.",
         "links": [],
         "data": {
           "kind": "QueryGroup",
@@ -5346,7 +5162,7 @@
                   {
                     "kind": "RowsLayoutRow",
                     "spec": {
-                      "title": "Projects and generations",
+                      "title": "Projects and documents",
                       "collapse": false,
                       "layout": {
                         "kind": "AutoGridLayout",
@@ -5388,24 +5204,6 @@
                                 "element": {
                                   "kind": "ElementReference",
                                   "name": "narrative-engine-reads"
-                                }
-                              }
-                            },
-                            {
-                              "kind": "AutoGridLayoutItem",
-                              "spec": {
-                                "element": {
-                                  "kind": "ElementReference",
-                                  "name": "narrative-engine-generations"
-                                }
-                              }
-                            },
-                            {
-                              "kind": "AutoGridLayoutItem",
-                              "spec": {
-                                "element": {
-                                  "kind": "ElementReference",
-                                  "name": "narrative-engine-genai"
                                 }
                               }
                             },

@@ -1,6 +1,6 @@
 # GenAI's gRPC server, which scales on CPU and its calls in flight, and its sweep, which checks the
-# generations nobody polled. Nothing calls the sweep, which reaches only OpenAI (egress.tf) and its
-# database.
+# generations nobody polled. Only the namespace's own checks call the server. Nothing calls the sweep,
+# which reaches only OpenAI (egress.tf) and its database.
 locals {
   genai_env        = merge(local.database_env["genai"], local.downtime_env["genai"])
   genai_secret_env = merge(local.database_secret_env, { OPENAI_API_KEY = { secret = "secrets", key = "OPENAI_API_KEY" } })
