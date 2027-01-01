@@ -215,6 +215,13 @@ runs:
           fi
         done
 
+    - name: Check the External Secrets v3 migration
+      if: github.event_name == 'pull_request' && inputs.root == 'environments/production/cluster' && inputs.apply == 'false'
+      shell: bash
+      env:
+        ACCESS_TOKEN: ${{ steps.auth.outputs.access_token || steps.auth_retry.outputs.access_token }}
+      run: node "$GITHUB_WORKSPACE/.github/scripts/external-secrets.mjs" "$RUNNER_TEMP/plan.json"
+
     # A release image deploys only from an immutable Release the release App published, built by
     # that tag's own run, and never below the version already deployed.
     - name: Verify release provenance
