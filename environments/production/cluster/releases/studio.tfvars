@@ -1,3 +1,3 @@
 images = {
-  web = "ghcr.io/a-novel/platform-studio:v0.16.10@sha256:b0e20d1eee1e111bf618df2603eb26f64efa9f956ad293f7260b6666dec8a406"
+  web = "ghcr.io/a-novel/platform-studio:v0.17.0@sha256:e2a8ce1284fead24b0b1dbb885d0bdf78c265af5ddc6845551f830729ff692d6"
 }
